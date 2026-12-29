@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend Engineering — Under the Hood</title>
+<style>
+:root {color-scheme:dark; --bg:#101820; --panel:#192630; --fg:#e5edf3; --muted:#aabcc9; --accent:#7de0bd; --line:#344653}
+body.light {color-scheme:light; --bg:#fafbfc; --panel:#edf1f4; --fg:#182630; --muted:#475569; --accent:#006b54; --line:#cbd5e1}
+* {box-sizing:border-box} body {margin:0;background:var(--bg);color:var(--fg);font:17px/1.8 system-ui} header {position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:12px 20px} header strong {margin-right:auto} button,input {font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 12px} button {cursor:pointer} button:disabled {opacity:.35;cursor:default} aside {position:fixed;top:65px;bottom:0;width:300px;overflow:auto;padding:20px;border-right:1px solid var(--line);background:var(--bg)} main {margin-left:300px;max-width:1150px;padding:40px 6vw} a {color:var(--accent)} nav a {display:block;font-size:14px;line-height:1.45;padding:8px 12px;text-decoration:none;border-radius:6px} nav a.active {background:var(--panel);color:var(--accent);border-left:3px solid var(--accent)} nav details {padding:8px 0;background:none} summary {cursor:pointer;font-weight:600;font-size:14px} h1 {font-size:clamp(28px,4vw,43px);line-height:1.2;letter-spacing:-.03em} h2,h3 {line-height:1.3} small,.muted {color:var(--muted)} .eyebrow {color:var(--accent);font-size:12px;letter-spacing:.12em;text-transform:uppercase} pre,.flow,article details {background:var(--panel);padding:20px;border-radius:10px;overflow-wrap:anywhere;white-space:pre-wrap} .flow {display:flex;flex-wrap:wrap;gap:8px;align-items:center} .flow span {border:1px solid var(--accent);border-radius:6px;padding:6px 10px} .flow b {color:var(--accent)} footer {display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:22px;margin-top:40px} progress {width:100%;accent-color:var(--accent)} .menu {display:none} .check {display:block;margin-top:28px} #search {width:100%;font-size:14px} #context {border-bottom:1px solid var(--line);padding-bottom:15px} @media(max-width:800px){.menu{display:inline-block} aside{display:none;z-index:3;width:min(330px,90vw);box-shadow:0 8px 30px #0005} aside.open{display:block} main{margin:0;padding:25px} header strong{font-size:14px} header{padding:10px} }
+</style>
+</head>
+<body>
+<header><button class="menu" id="menu" aria-label="Toggle navigation">☰</button><strong>Backend Engineering / Under the Hood</strong><button id="theme">Theme</button></header>
+<aside id="sidebar"><small id="progressText"></small><progress id="progress"></progress><input id="search" placeholder="Search all lesson content" aria-label="Search lessons"><nav id="nav"></nav></aside>
+<main><div id="context" class="eyebrow"></div><h1 id="title"></h1><article id="content"></article><label class="check"><input type="checkbox" id="done"> Mark this lesson understood</label><footer><button id="prev">← Previous lesson</button><button id="next">Next lesson →</button></footer></main>
+<script>
+const modules = [
+  {
+    "title": "The internet and the journey of a request",
+    "lessons": [
+      {
+        "title": "What is a network?",
+        "body": "<div class=\"flow\">\n<span>Browser</span>\n<b>→</b>\n<span>DNS resolver</span>\n<b>→</b>\n<span>TCP connection</span>\n<b>→</b>\n<span>TLS</span>\n<b>→</b>\n<span>HTTP request</span>\n<b>→</b>\n<span>server</span>\n<b>→</b>\n<span>HTTP response</span>\n</div><p>A network is a collection of devices able to exchange bytes (groups of eight bits). An IP address identifies an interface on a network; it is not a permanent identity for a person or application. Routers are devices that forward packets, small units of network data, toward their destination. Your laptop usually sends traffic through a local router, which may translate private addresses into a public address using NAT (network address translation). A port is a number that helps the receiving operating system deliver traffic to the right application. HTTPS commonly uses port 443; a local Express application might listen on 3000. A socket is an operating-system communication endpoint that a program can read from or write to. A TCP connection is identified by the source and destination IP addresses and ports together with the protocol. Many clients can therefore connect to one server port simultaneously.</p>"
+      },
+      {
+        "title": "DNS: finding the destination",
+        "body": "<p>When you enter https://shop.example.com/orders, the browser separates the scheme (https), hostname (shop.example.com), and path (/orders). DNS is the distributed naming system that resolves hostnames to records such as IP addresses. The browser or OS may already have a cached answer. Otherwise a recursive resolver obtains an answer, potentially asking root, top-level-domain and authoritative name servers. A TTL (time to live) controls how long an answer may be cached. DNS does not forward your HTTP request; it helps discover where to send it. Multiple addresses may be returned, and a CDN or load balancer may be the destination instead of the application server.</p>"
+      },
+      {
+        "title": "TCP, UDP and TLS",
+        "body": "<p>TCP provides an ordered byte stream with retransmission of lost data, flow control (preventing a fast sender from overwhelming a receiver), and congestion control (adjusting sending rate to network conditions). Its initial handshake establishes connection state: SYN, SYN-ACK, ACK. TCP does not preserve application message boundaries: one read may contain part of an HTTP message or multiple pieces. UDP sends individual datagrams without TCP's delivery or ordering guarantees. QUIC builds reliable streams and security over UDP; HTTP/3 uses QUIC. TLS encrypts traffic and authenticates the server using certificates and cryptographic keys. The client checks that the certificate matches the hostname and chains to a trusted authority. Modern TLS establishes shared session keys; application bytes are then encrypted and integrity protected. HTTPS is HTTP protected by TLS, not a different business API.</p>"
+      },
+      {
+        "title": "HTTP: the language of requests",
+        "body": "<p>HTTP describes request methods, targets, headers (metadata), and optional bodies. GET retrieves a representation; POST commonly submits data; PUT replaces a resource representation; PATCH applies a partial change; DELETE requests removal. A response includes a status code, headers and optional body. 200 means success, 201 creation, 400 invalid request, 401 missing or invalid authentication, 403 forbidden, 404 not found, 429 rate limited, and 500 unexpected server failure. HTTP is stateless: each request carries enough context for handling, or refers to server-side state through a token or cookie. A persistent connection can carry multiple requests without repeating connection setup. HTTP/2 multiplexes streams over one TCP connection; HTTP/3 uses QUIC streams to reduce cross-stream blocking caused by packet loss.</p>"
+      },
+      {
+        "title": "Follow the actual bytes",
+        "body": "<p>For a typical new HTTPS connection, the browser resolves DNS, connects to the destination, negotiates TLS, serializes HTTP data, and sends encrypted bytes. The server or proxy decrypts them, parses HTTP, forwards or handles the request, and returns a response. The browser parses the response and updates the page. Existing connections and cached DNS answers can skip some steps. A timeout means a deadline expired, not necessarily that the server did nothing. DNS failure, connection refusal, TLS certificate errors and HTTP 500 are different failure layers; diagnose them separately using browser Network tools, curl -v and server logs.</p><details>\n<summary>Explain it yourself: Why can thousands of clients connect to port 443?</summary>\n<p>Each connection has a distinct endpoint tuple; the listening port is shared, not a single conversation.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "The operating system and the listening server",
+    "lessons": [
+      {
+        "title": "Kernel, process and thread",
+        "body": "<div class=\"flow\">\n<span>Network interface</span>\n<b>→</b>\n<span>kernel TCP stack</span>\n<b>→</b>\n<span>socket receive buffer</span>\n<b>→</b>\n<span>Node/libuv</span>\n<b>→</b>\n<span>application</span>\n</div><p>The kernel is the privileged core of an operating system that manages memory, CPU scheduling, devices and networking. A process is a running program with its own virtual address space and resources. A thread is a schedulable execution path inside a process; threads share process memory. A system call is a controlled request from an application to the kernel, such as opening a file or creating a socket. A file descriptor on Unix-like systems is a small integer referring to an open resource such as a socket. Windows uses related but different handle mechanisms. Node does not directly control the network card: it uses operating-system facilities.</p>"
+      },
+      {
+        "title": "What listen actually means",
+        "body": "<p>When server.listen(3000) runs, Node asks the OS to create and bind a listening socket to an address and port and accept incoming connections. Binding to 127.0.0.1 permits local access; binding to 0.0.0.0 accepts traffic on available IPv4 interfaces, subject to firewall and network rules. The kernel maintains connection queues. Accepting a connection yields a separate connected socket; the listening socket remains available. Incoming bytes accumulate in receive buffers, while outgoing bytes may wait in send buffers. A successful write does not prove that the remote application processed the data.</p>"
+      },
+      {
+        "title": "Blocking versus readiness",
+        "body": "<p>A blocking read can suspend its calling thread until data arrives. Non-blocking I/O lets a program attempt operations without waiting indefinitely. Event notification mechanisms such as epoll on Linux, kqueue on BSD/macOS, and IOCP on Windows help runtimes manage many sockets without one JavaScript thread per connection. The OS schedules CPU time and handles network events even while JavaScript is doing other work. Backpressure means a producer must slow down when its consumer cannot keep up. Ignoring it can fill buffers and exhaust memory.</p>"
+      },
+      {
+        "title": "Diagnose the server",
+        "body": "<p>Connection refused often means no process is listening at the destination or a device actively rejected the connection. A timeout may mean dropped packets, overload or unreachable routes. EADDRINUSE means a local bind conflicts with an existing listener. A process can be alive but unresponsive because its application thread is busy. Inspect listening sockets, CPU usage, memory, open descriptors and application latency separately. Graceful shutdown stops accepting new work, allows in-flight work to finish within a deadline, then closes resources.</p><details>\n<summary>Explain it yourself: Does one socket mean one thread?</summary>\n<p>No. An event-driven runtime can manage many sockets using OS notifications and a small number of threads.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Node.js runtime and concurrency",
+    "lessons": [
+      {
+        "title": "The runtime is not the framework",
+        "body": "<div class=\"flow\">\n<span>OS readiness/completion</span>\n<b>→</b>\n<span>libuv event loop</span>\n<b>→</b>\n<span>ready callback</span>\n<b>→</b>\n<span>V8 executes JS</span>\n<b>→</b>\n<span>response</span>\n</div><p>V8 is the engine that executes JavaScript and manages its memory. Node adds APIs for networking, files, processes and other system resources. libuv is a library that provides an event loop, cross-platform I/O facilities and a worker pool. Express sits above Node's HTTP APIs; it does not implement the OS networking stack. A callback is a function scheduled to run when an event or operation completes. A promise represents an eventual result; awaiting it suspends that async function, not necessarily the whole process.</p>"
+      },
+      {
+        "title": "A request while another request waits",
+        "body": "<p>Request A reaches a handler and starts a MongoDB query. The driver writes a message to a network socket and returns a promise. The handler awaits it and yields control. Node can run request B's handler while A waits. When MongoDB sends its response, the OS and runtime make the relevant callback ready, the driver resolves the promise, and A resumes. Completion order need not match arrival order. JavaScript normally executes one callback at a time per event loop. Concurrency means overlapping progress; parallelism means simultaneous execution on multiple cores. Network I/O generally uses OS facilities rather than assigning every query to libuv's worker pool.</p>"
+      },
+      {
+        "title": "Event loop phases and microtasks",
+        "body": "<p>The loop cycles through categories of work: timers, pending callbacks, poll (I/O), check (setImmediate), and close callbacks, with internal phases as well. Timers become eligible after a threshold, not at a guaranteed exact time. Promise reactions run as microtasks at appropriate checkpoints; Node also has a nextTick queue that can run before ordinary promise microtasks in common contexts. Excessive microtasks or nextTick callbacks can starve I/O. Exact ordering depends on context and Node version; do not memorize a universal ordering for setTimeout and setImmediate. Some file operations, DNS lookup and crypto operations use the libuv thread pool; saturation can delay unrelated work using that pool.</p>"
+      },
+      {
+        "title": "CPU work, streams and memory",
+        "body": "<p>A synchronous CPU-heavy loop blocks other JavaScript callbacks, even if the handler is declared async. Worker threads run JavaScript in separate isolates and can help CPU-intensive tasks; use a bounded pool rather than spawning one per request. Multiple Node processes can use multiple CPU cores and isolate failures. A Buffer holds bytes; a stream processes chunks rather than requiring the entire payload in memory. When a writable stream returns false from write(), wait for drain before continuing; pipeline handles backpressure and errors for common stream chains. Garbage collection reclaims unreachable objects, but retained references, unbounded caches and listeners can cause memory growth. Measure event-loop delay, heap usage, CPU and request latency.</p><details>\n<summary>Explain it yourself: Why does await not automatically make CPU-heavy work non-blocking?</summary>\n<p>The synchronous computation still runs on the JavaScript thread; await only yields when execution reaches an asynchronous suspension.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Express request lifecycle",
+    "lessons": [
+      {
+        "title": "From bytes to objects",
+        "body": "<div class=\"flow\">\n<span>Node HTTP parser</span>\n<b>→</b>\n<span>Express middleware</span>\n<b>→</b>\n<span>router</span>\n<b>→</b>\n<span>controller</span>\n<b>→</b>\n<span>service</span>\n<b>→</b>\n<span>data access</span>\n<b>→</b>\n<span>response</span>\n</div><p>Node's HTTP server parses the incoming HTTP message and exposes a request stream and response object. Express is a request handler that adds routing and middleware conventions. A route matches a method and path; middleware is a function that can inspect or modify the request, terminate it with a response, or call next() to pass control. Registration order matters. A body parser consumes the request stream and decodes supported content types; it should enforce a size limit. URL parameters identify path segments, query parameters carry URL options, and headers carry metadata. All are untrusted input.</p>"
+      },
+      {
+        "title": "Trace POST /orders",
+        "body": "<p>A request ID middleware attaches an identifier for logs. A JSON parser reads the body. Authentication verifies the caller; authorization checks permission to create an order. Validation rejects malformed or unexpected fields. A controller translates HTTP input into a service call. The service implements business rules, such as checking inventory and recording the order. A repository or data-access layer encapsulates database operations. The controller returns a status and response representation. These layers are conventions, not mandatory Express features. Keep the service independent of HTTP so a background worker can reuse it.</p>"
+      },
+      {
+        "title": "Errors and response completion",
+        "body": "<p>Calling next(error) skips ordinary middleware and reaches error handlers, which use four parameters (err, req, res, next). Express 5 forwards rejected promises from returned async handlers to error handling; older Express versions often require explicit forwarding. Errors in detached background callbacks still need their own handling. Sending a response commits headers; attempting to send another may cause ERR_HTTP_HEADERS_SENT. Return after early responses to avoid continuing business logic accidentally. An error handler should map expected failures to appropriate status codes and hide internal stack traces from clients. If headers are already sent, delegate appropriately rather than trying to replace them.</p>"
+      },
+      {
+        "title": "A minimal mechanism demonstration",
+        "body": "<pre>const express = require('express');\nconst app = express();\napp.use(express.json({limit:'100kb'}));\napp.use((req,res,next)=&gt;{ console.log(req.method,req.path); next(); });\napp.get('/health',(req,res)=&gt;res.json({ok:true}));\napp.use((err,req,res,next)=&gt;{ if(res.headersSent) return next(err); res.status(err.status || 500).json({error:'Request failed'}); });\napp.listen(3000);</pre>\n<p>Run with Express 5 installed. This demonstrates parsing, middleware order and response termination, not a production security configuration. Add request IDs, validation, timeouts and authentication for real endpoints. Test by moving the logging middleware below the route: a route that ends the response will not reach it.</p><details>\n<summary>Explain it yourself: What happens if middleware neither calls next nor sends a response?</summary>\n<p>The request remains unfinished until some other mechanism terminates it, often a client or proxy timeout.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Communication patterns and API contracts",
+    "lessons": [
+      {
+        "title": "REST and request-response",
+        "body": "<div class=\"flow\">\n<span>Client ↔ HTTP API | Client ↔ WebSocket | Server</span>\n<b>→</b>\n<span>SSE client | Service</span>\n<b>→</b>\n<span>webhook receiver</span>\n</div><p>An API is a contract defining what callers can request and what results or errors they can expect. REST is an architectural style emphasizing resources, a uniform interface, stateless interactions and other constraints; JSON over HTTP alone is not automatically REST. A resource such as /orders/123 is identified by a URL. Pagination limits response size; cursor pagination uses a stable position in a sorted result, while offset pagination skips rows and can shift when data changes. Versioning and backward-compatible changes protect existing clients. Idempotency means repeating an operation has the same intended effect, not necessarily the same response. GET is intended to be safe; PUT and DELETE are intended to be idempotent. POST can use an idempotency key backed by durable storage to avoid duplicate effects.</p>"
+      },
+      {
+        "title": "Polling, long polling, SSE and WebSockets",
+        "body": "<p>Polling repeatedly asks for updates, trading latency against request volume. Long polling keeps a request open until an update or timeout, then reconnects. Server-Sent Events (SSE) use a long-lived HTTP response carrying text events from server to client; the browser EventSource API can reconnect and send the last event ID. SSE fits notifications and token streaming when the client does not need to send frequent messages on the same channel. WebSocket establishes a persistent bidirectional message channel, commonly via an HTTP/1.1 upgrade. Both sides can send independently. It suits interactive chat or collaborative editing. You must design reconnect, authentication, heartbeat, backpressure and message replay; a persistent socket alone does not guarantee delivery across disconnections.</p>"
+      },
+      {
+        "title": "Webhooks and gRPC",
+        "body": "<p>A webhook is an HTTP request initiated by a service when an event occurs, such as payment completion. The receiver verifies authenticity (often a signature over raw bytes), checks replay protection and deduplicates event IDs. Acknowledge only after durable acceptance if processing asynchronously. gRPC commonly uses Protocol Buffers for typed messages and HTTP/2 for transport, supporting unary and streaming calls. It is useful for internal service contracts; browser access may require gRPC-Web or a gateway. A timeout is essential for remote calls because network dependencies can hang.</p>"
+      },
+      {
+        "title": "Choose by workflow",
+        "body": "<p>An order lookup is naturally request-response. A payment provider notifies your server through a webhook. An AI answer can stream over SSE or a streamed fetch response. Chat may use WebSockets, but message persistence and offline delivery belong to the application and database. At scale, long-lived connections consume descriptors and memory; load balancers must support the protocol and appropriate idle timeouts. Multiple server instances may use a shared event distribution layer so a message reaches the instance holding a user's connection.</p><details>\n<summary>Explain it yourself: Does WebSocket replace REST everywhere?</summary>\n<p>No. It solves persistent bidirectional communication; ordinary resource operations often remain simpler over HTTP.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "MongoDB and the database interaction",
+    "lessons": [
+      {
+        "title": "Why a database is a separate system",
+        "body": "<div class=\"flow\">\n<span>Express service</span>\n<b>→</b>\n<span>MongoDB driver</span>\n<b>→</b>\n<span>connection pool</span>\n<b>→</b>\n<span>database query engine</span>\n<b>→</b>\n<span>storage/cache</span>\n<b>→</b>\n<span>result</span>\n</div><p>Application memory disappears when the process restarts. A database manages persistent records, concurrent access, querying and recovery. MongoDB stores documents in BSON, a binary representation supporting types beyond JSON. The Node driver serializes operations into the database wire protocol and communicates over sockets. Mongoose is an optional object-document mapper that adds application-side schemas, casting, validation and helpers; it is not the database itself. Database-level constraints such as unique indexes remain important because other writers may bypass Mongoose.</p>"
+      },
+      {
+        "title": "Connections and query execution",
+        "body": "<p>A connection pool keeps reusable database connections, avoiding repeated setup and limiting concurrency. Create a long-lived client per application process rather than connecting for every request. If all connections are busy, requests may wait for a pool slot; adding more connections can overload the database rather than improve throughput. The database parses a query, chooses an execution plan, reads matching records and returns results. An index is a maintained data structure that helps locate records without scanning everything. A compound index can support certain combinations of filters and sort orders; field order matters. Indexes cost storage and write work. Use explain execution statistics to compare examined keys/documents with returned records.</p>"
+      },
+      {
+        "title": "Correctness under concurrency",
+        "body": "<p>Imagine inventory is one. Two requests read one and both write zero, creating two orders. This is a race condition: correctness depends on timing. Use an atomic conditional update such as updateOne({_id:id,stock:{$gte:1}},{$inc:{stock:-1}}) and check matchedCount. Atomic means the operation is indivisible at the relevant scope. A single MongoDB document write is atomic. A multi-document transaction groups operations so they commit together or abort; it requires supported deployment topology and has overhead. Unique indexes prevent duplicate keys even under concurrent requests. External payment calls cannot be rolled back by a MongoDB transaction; use explicit workflow states and compensation.</p>"
+      },
+      {
+        "title": "Replication, durability and scaling",
+        "body": "<p>A replica set maintains copies of data across members; a primary accepts writes and secondaries replicate changes. Failover can elect a new primary. Read preference determines where reads go; read concern and write concern influence visibility and acknowledgement guarantees. Secondary reads may lag. Sharding distributes data across shards using a shard key; a poor key can create hot partitions or scatter queries. Replication improves availability but is not a substitute for backups. Monitor query latency, slow queries, pool wait, replication lag and storage. A successful database write followed by a lost HTTP response can lead to duplicate client retries unless the operation is idempotent.</p><details>\n<summary>Explain it yourself: Why not create a new MongoDB connection on every request?</summary>\n<p>Connection setup adds latency and resource cost; pooling reuses connections and bounds concurrent database work.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Identity, permissions and security",
+    "lessons": [
+      {
+        "title": "Authentication versus authorization",
+        "body": "<div class=\"flow\">\n<span>Login</span>\n<b>→</b>\n<span>verify password</span>\n<b>→</b>\n<span>issue session/token</span>\n<b>→</b>\n<span>authenticate request</span>\n<b>→</b>\n<span>authorize resource</span>\n<b>→</b>\n<span>respond</span>\n</div><p>Authentication establishes who the caller is. Authorization decides what that identity may do. A login endpoint finds the account and verifies a password against a salted, deliberately expensive password hash such as Argon2id or bcrypt. Hashing is one-way verification, unlike encryption which is reversible with a key. Rate limit login attempts and avoid revealing whether an account exists. Authentication alone does not permit access to every order: check ownership or role on the server for each protected resource.</p>"
+      },
+      {
+        "title": "Sessions, cookies and tokens",
+        "body": "<p>A server-side session stores identity and expiry in a shared store; the client carries an unpredictable session ID, often in a cookie. Cookies are browser-managed values sent according to domain, path and security rules. HttpOnly prevents ordinary JavaScript from reading a cookie, Secure restricts it to secure transport, and SameSite controls certain cross-site sending behavior. A JWT is a structured token containing claims; a signed JWT is not encrypted by default. Verify signature, allowed algorithm, issuer, audience and expiry. Short-lived access tokens reduce exposure; refresh tokens obtain new access tokens and can be rotated with reuse detection. Logout and revocation need explicit design, especially for self-contained tokens.</p>"
+      },
+      {
+        "title": "Browser security and input boundaries",
+        "body": "<p>An origin is scheme, hostname and port. CORS is a browser-enforced mechanism controlling whether scripts can access cross-origin responses; it is not authentication or a firewall. A preflight OPTIONS request checks permission for certain cross-origin requests. CSRF tricks a browser into sending an authenticated request using automatically attached credentials; mitigate with appropriate SameSite settings, anti-CSRF tokens and origin checks. XSS runs attacker-controlled script in a trusted page; prevent it with contextual output encoding, safe rendering and a restrictive content security policy. NoSQL injection occurs when untrusted input becomes query operators; validate types and construct allowed queries explicitly. Never accept a client-provided user ID as proof of identity.</p>"
+      },
+      {
+        "title": "OAuth and operational security",
+        "body": "<p>OAuth 2.0 delegates access to resources; OpenID Connect adds identity information for login. In authorization code flow with PKCE, a client obtains a short-lived code and exchanges it with a verifier, reducing interception risk. Validate redirect URIs and state; for OIDC validate the ID token and nonce where applicable. Keep secrets outside source control, use TLS, restrict database network access, apply least privilege and redact credentials from logs. Rate limits protect resources but must be chosen by endpoint and identity; shared deployments need shared counters or gateway enforcement.</p><details>\n<summary>Explain it yourself: Can CORS prevent someone from calling your API using curl?</summary>\n<p>No. CORS constrains cooperating browsers, not arbitrary HTTP clients. Server-side authentication and authorization are required.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Redis, caching and performance",
+    "lessons": [
+      {
+        "title": "What caching actually changes",
+        "body": "<div class=\"flow\">\n<span>Request</span>\n<b>→</b>\n<span>cache lookup</span>\n<b>→</b>\n<span>hit: return | miss: database</span>\n<b>→</b>\n<span>populate cache</span>\n<b>→</b>\n<span>return</span>\n</div><p>A cache keeps a reusable result closer to the caller or in a faster storage layer. Redis is a separate networked data store commonly used for in-memory key-value operations, counters and expiry. It is not simply a JavaScript object; multiple processes can share it. A cache hit returns a stored result; a miss requires computing or fetching it. TTL expires entries after a configured duration. Eviction removes entries when memory policy requires it. Expiration and eviction are distinct. Redis may persist data depending on configuration, but an ordinary cache should be treated as disposable.</p>"
+      },
+      {
+        "title": "Cache-aside and consistency",
+        "body": "<p>For GET /products/42, look up product:42 in Redis. On a miss, query MongoDB and cache the result with a TTL. On update, commit the database change and invalidate the relevant cache entry. This reduces stale reads but does not eliminate races: an overlapping reader can repopulate old data after invalidation. Stronger designs use versioned values, coordinated updates or avoid caching data requiring strict freshness. Cache keys must include relevant tenant, permissions or query options to avoid leaking data. Do not treat cached inventory as authoritative for purchase decisions.</p>"
+      },
+      {
+        "title": "Overload and failure",
+        "body": "<p>A cache stampede happens when many requests miss the same popular key and hit the database together. Use request coalescing (one refresh shared by callers), randomized expiry, bounded refresh concurrency or stale-while-revalidate where acceptable. A hot key receives disproportionate traffic. If Redis fails, blindly falling back for all traffic can overload MongoDB; use bounded fallback, load shedding or degraded responses. A rate limiter may use atomic Redis counters or scripts; choose a fixed window, sliding window or token bucket according to fairness and burst needs. A distributed lock is a coordination mechanism across processes; expiry alone does not guarantee safe exclusive access after pauses, so correctness-critical operations may require fencing tokens or database constraints.</p>"
+      },
+      {
+        "title": "Measure before optimizing",
+        "body": "<p>Latency is time per operation; throughput is completed operations per unit time. p95 latency means 95 percent of observations are at or below that value. Averages hide slow requests. Measure database query time, cache hit ratio, pool wait, CPU, event-loop delay and network time. A cache adds a network hop on misses and operational complexity; use it when measurements and freshness requirements justify it.</p><details>\n<summary>Explain it yourself: If Redis crashes, should the application always query MongoDB instead?</summary>\n<p>Not blindly. Unbounded fallback can cause a cascading outage; protect the database with limits and degradation.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Queues, workers and asynchronous workflows",
+    "lessons": [
+      {
+        "title": "Why move work out of a request?",
+        "body": "<div class=\"flow\">\n<span>API</span>\n<b>→</b>\n<span>durable job acceptance</span>\n<b>→</b>\n<span>queue</span>\n<b>→</b>\n<span>worker</span>\n<b>→</b>\n<span>external service</span>\n<b>→</b>\n<span>acknowledgement</span>\n</div><p>Sending email, generating reports or processing uploads can take longer than a client should wait. A queue stores work for later processing. A producer submits a job; a consumer or worker processes it. RabbitMQ is a message broker with exchanges that route messages to queues. BullMQ is a job queue built on Redis with job states, scheduling and retries. They are different systems with different persistence and delivery behavior. A worker can run in a separate process or machine; it is not automatically a Node worker thread.</p>"
+      },
+      {
+        "title": "Follow an order confirmation",
+        "body": "<p>The API commits the order, durably records the need to send confirmation, and returns a response. A worker obtains the job, sends email and acknowledges completion. Acknowledgement tells the broker that processing succeeded. If a worker crashes before acknowledging, a broker may redeliver the message. If it crashes after sending email but before acknowledgement, duplicate email is possible. At-least-once delivery means duplicates can happen; at-most-once can lose work. Exactly-once business effects require end-to-end coordination or idempotency, not merely a queue setting.</p>"
+      },
+      {
+        "title": "Retries and the dual-write problem",
+        "body": "<p>Retry transient failures with exponential backoff (increasing delay) and jitter (random variation) to avoid synchronized retry storms. Do not endlessly retry invalid jobs; route exhausted jobs to a dead-letter queue or failed-job store for investigation. If the API writes an order and then publishes a job, it can crash between the two writes. A transactional outbox records an event in the same database transaction as the order; a relay later publishes it. The relay may publish duplicates, so consumers still deduplicate. Use a stable event ID and durable processing records where appropriate.</p>"
+      },
+      {
+        "title": "Capacity and ordering",
+        "body": "<p>Worker concurrency controls how many jobs run simultaneously. If arrival rate exceeds processing capacity, backlog grows and jobs become older. Monitor queue depth, oldest job age, retry rate and processing duration. Multiple consumers may complete jobs out of order even if they receive them in order. For order-sensitive operations, partition by entity or use sequence checks. A 202 Accepted response means work was accepted, not completed; expose a status endpoint or notification mechanism for results.</p><details>\n<summary>Explain it yourself: Why can a successfully processed job be delivered again?</summary>\n<p>A worker may perform the side effect but crash before acknowledgement reaches the broker.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Architecture and service boundaries",
+    "lessons": [
+      {
+        "title": "Separate responsibilities",
+        "body": "<div class=\"flow\">\n<span>Router</span>\n<b>→</b>\n<span>controller</span>\n<b>→</b>\n<span>application service</span>\n<b>→</b>\n<span>domain rules</span>\n<b>→</b>\n<span>repository / external adapter</span>\n</div><p>A controller handles transport details such as HTTP status and request fields. A service coordinates a business use case. Domain rules describe invariants such as inventory never going negative. A repository abstracts data access; an adapter wraps an external system such as payment. Dependency injection means supplying a dependency instead of constructing it deep inside business logic, making substitution and testing easier. These are design tools, not compulsory folders. A small application can use fewer layers; add boundaries when they reduce coupling or improve clarity.</p>"
+      },
+      {
+        "title": "Monolith versus microservices",
+        "body": "<p>A monolith deploys application functionality as one unit; it can still be modular internally. A microservice is an independently deployable service with a defined responsibility and typically ownership of its data. Separating services introduces network latency, partial failure, version compatibility and distributed consistency problems. Start with a modular monolith when team size and domain do not justify distribution. Extract services when independent scaling, ownership or release requirements outweigh the cost. Sharing one database indiscriminately can couple services despite separate deployments.</p>"
+      },
+      {
+        "title": "Synchronous and asynchronous interactions",
+        "body": "<p>A synchronous service call waits for a response; it is simple when the caller needs an immediate result but creates a runtime dependency. Asynchronous messaging decouples execution time but introduces eventual consistency, duplicate events and monitoring requirements. An API gateway routes external calls and may enforce shared policies; it should not become a dumping ground for all business logic. A reverse proxy forwards requests to upstream servers. A load balancer distributes traffic among instances; one product can perform several of these roles.</p>"
+      },
+      {
+        "title": "Test boundaries, not only functions",
+        "body": "<p>Unit tests isolate a small rule. Integration tests exercise real boundaries such as Express and a test database. Contract tests check assumptions between services. End-to-end tests exercise a full user workflow. Test invalid input, missing permissions, duplicate requests, concurrent inventory updates and dependency failures. A mock is a substitute used to control behavior; excessive mocking can hide real protocol or database problems. Use structured logs with request IDs to follow a request across layers.</p><details>\n<summary>Explain it yourself: Why not start every project with microservices?</summary>\n<p>Distribution adds failure modes and operational overhead; a modular monolith can meet many requirements with simpler coordination.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Deployment, proxies and scaling",
+    "lessons": [
+      {
+        "title": "From localhost to public traffic",
+        "body": "<div class=\"flow\">\n<span>Public DNS</span>\n<b>→</b>\n<span>TLS reverse proxy/load balancer</span>\n<b>→</b>\n<span>Node instances</span>\n<b>→</b>\n<span>shared database/cache</span>\n</div><p>localhost refers to the current machine. To expose an application, run it on a reachable host, configure DNS, firewall rules and TLS, and route traffic to the listening service. Nginx can terminate TLS, forward HTTP, enforce request limits and serve static files. The application may listen on a private interface or container network. Forwarded headers describe original client or protocol information, but trust them only from known proxies; Express trust proxy configuration must match the actual topology. Incorrect trust can allow spoofed client IPs or bypass limits.</p>"
+      },
+      {
+        "title": "Containers and networking",
+        "body": "<p>A container isolates processes using OS mechanisms and packages application dependencies in an image. An image is a filesystem and configuration template; a container is a running instance. Containers share the host kernel in typical Linux deployments. Docker port publishing maps a host port to a container port. Inside a container, localhost refers to that container, not another service. Compose service names can resolve on a shared network. Volumes persist data beyond container replacement. Do not bake secrets into images. Build reproducible images, run with least privilege, and keep dependencies updated.</p>"
+      },
+      {
+        "title": "Scaling and load balancing",
+        "body": "<p>Vertical scaling increases resources on one machine. Horizontal scaling adds instances. A load balancer selects a healthy instance using a policy such as round robin or least connections. If sessions live only in process memory, a request routed to another instance may lose session state; use shared sessions or a suitable token strategy. WebSocket connections remain attached to an instance for their lifetime; shared event distribution helps reach clients across instances. Health checks distinguish readiness to receive traffic from liveness of the process. Graceful shutdown drains requests before termination; long-lived connections need a reconnect plan.</p>"
+      },
+      {
+        "title": "Releases and observability",
+        "body": "<p>CI runs automated checks on changes; CD automates delivery or deployment. Rolling releases replace instances gradually; blue-green uses two environments; canary exposes a small portion of traffic to a new version. Database schema changes must remain compatible during mixed-version deployments. Logs record events, metrics aggregate numeric measurements, and traces connect spans (timed operations) across a request. Use correlation IDs and trace context, but avoid recording secrets or sensitive payloads. Monitor error rate, latency, traffic and saturation; alerts should reflect user impact.</p><details>\n<summary>Explain it yourself: Why does localhost fail when Node and MongoDB are in separate containers?</summary>\n<p>Each container has its own network namespace; use the database service hostname or configured reachable address.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Reliability and distributed correctness",
+    "lessons": [
+      {
+        "title": "Partial failure and deadlines",
+        "body": "<div class=\"flow\">\n<span>Request</span>\n<b>→</b>\n<span>deadline</span>\n<b>→</b>\n<span>dependency</span>\n<b>→</b>\n<span>success OR bounded retry / fallback / failure</span>\n</div><p>In a distributed system one component may fail while others remain alive. A network timeout does not reveal whether a remote operation completed. A deadline bounds total time; each downstream call should respect the remaining budget. Retries increase load and can duplicate effects. Retry only suitable transient errors and idempotent operations, with limits, backoff and jitter. A circuit breaker temporarily stops calls to a failing dependency, allowing recovery and reducing wasted work. A bulkhead isolates resource pools so one dependency cannot consume all capacity. Load shedding rejects excess work before the system collapses.</p>"
+      },
+      {
+        "title": "Idempotency and consistency",
+        "body": "<p>For a payment request, store an idempotency key scoped to the caller and operation, along with a request fingerprint and durable result or processing state. A repeated key with different input should be rejected. Use an atomic uniqueness constraint so concurrent retries cannot both create effects. Strong consistency and eventual consistency describe visibility guarantees; eventual consistency means replicas or derived views converge when updates stop, under the system's assumptions. During a network partition, a distributed system cannot guarantee both availability for every request and linearizable consistency (CAP theorem). This is not a general instruction to choose two of three properties at all times.</p>"
+      },
+      {
+        "title": "Transactions across services",
+        "body": "<p>A database transaction cannot automatically undo a remote payment or email. A saga coordinates a sequence of local transactions with compensating actions, such as releasing a reservation or refunding a payment. Compensation can fail and must be retried or escalated. Use explicit state machines: pending, reserved, paid, confirmed, cancelled. Reject invalid transitions and reconcile uncertain outcomes with authoritative providers. An outbox connects local commits to event publication; an inbox or deduplication record can protect consumers from repeated events.</p>"
+      },
+      {
+        "title": "Capacity reasoning",
+        "body": "<p>If a system completes 100 requests per second and average time in the system is 0.2 seconds, Little's law gives about 20 concurrent requests on average in a stable system. This does not mean 20 threads are required. As utilization approaches capacity, queues and tail latency often rise sharply. Set bounded request sizes, connection pools, worker concurrency and timeouts. Load test realistic mixes and inspect p95/p99 latency, errors and resource saturation. Design for recovery: backups must be restore-tested; recovery point objective is tolerable data loss, recovery time objective is tolerable restoration time.</p><details>\n<summary>Explain it yourself: A payment call timed out. Should you immediately charge again?</summary>\n<p>No. Use the same idempotency key or reconcile with the provider because the first charge may have succeeded.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Application teardown: e-commerce",
+    "lessons": [
+      {
+        "title": "End-to-end order journey",
+        "body": "<div class=\"flow\">\n<span>Browser</span>\n<b>→</b>\n<span>order API</span>\n<b>→</b>\n<span>inventory reservation</span>\n<b>→</b>\n<span>payment provider</span>\n<b>→</b>\n<span>webhook</span>\n<b>→</b>\n<span>order state</span>\n<b>→</b>\n<span>worker</span>\n</div><p>The browser sends POST /orders with product IDs and quantities, not trusted prices. Express authenticates the customer, validates input and passes it to the order service. The service reads authoritative prices and atomically reserves inventory, records a pending order and creates an idempotent payment operation. The payment provider may require user interaction. The browser's success screen is not proof of payment; the backend verifies provider status or authenticated webhook events. Once payment is confirmed, the service transitions the order state and records an outbox event. A worker sends confirmation and triggers fulfillment. The frontend reads status through polling or SSE.</p>"
+      },
+      {
+        "title": "What can go wrong?",
+        "body": "<p>Two users compete for one item: conditional inventory updates prevent overselling. The client retries after losing a response: a durable idempotency key returns the existing order. Payment succeeds but the webhook is delayed: keep the order pending and reconcile. A duplicate webhook arrives: deduplicate by provider event ID and validate state transitions. Email fails: retry the email job without undoing a paid order. Redis fails: protect the database and use authoritative inventory. A reservation expires: coordinate expiration and payment confirmation carefully, and compensate when necessary. Never hold a database transaction open while waiting for a human or remote payment.</p><details>\n<summary>Explain it yourself: Which component decides whether an order is paid?</summary>\n<p>The backend order workflow based on verified payment-provider evidence, not the browser or cache.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Application teardown: real-time chat and AI streaming",
+    "lessons": [
+      {
+        "title": "Chat delivery",
+        "body": "<div class=\"flow\">\n<span>Client</span>\n<b>→</b>\n<span>authenticated socket/API</span>\n<b>→</b>\n<span>durable message store</span>\n<b>→</b>\n<span>event distribution</span>\n<b>→</b>\n<span>recipient / streamed output</span>\n</div><p>A client establishes an authenticated WebSocket connection. The server associates the connection with an authorized user. When a message arrives, validate membership in the conversation and persist it with a stable client-generated or server-generated ID. Acknowledge durable acceptance separately from recipient delivery and read receipts. Publish an event so other server instances can deliver to their connected users. Redis Pub/Sub can distribute live events but does not retain messages for offline users; the database or a durable stream supplies missed history. On reconnect, the client requests messages after its last known sequence or cursor. Presence is approximate because disconnects may be detected late; heartbeat and expiry help.</p>"
+      },
+      {
+        "title": "AI streaming",
+        "body": "<p>The browser submits a prompt to Express. The server authenticates, checks limits, loads relevant conversation context and calls an inference service. As tokens or chunks arrive, the server forwards them using SSE or streamed HTTP. A token is a model processing unit, not necessarily a word. The server must handle client disconnects, upstream timeouts, backpressure and cancellation. Proxies may buffer responses, so configure streaming behavior appropriately. Store final output or explicitly track partial output; a disconnected stream does not automatically mean inference stopped. For long-running jobs, a durable queue and status endpoint may be preferable.</p>"
+      },
+      {
+        "title": "Compare the two",
+        "body": "<p>Chat is often bidirectional and long-lived; AI generation is commonly a request followed by one-way streaming. Both need authentication, resource limits and recovery from disconnection. Chat needs durable message history and ordering semantics; AI streaming needs upstream cancellation, token budgets and partial-result policy. Neither protocol alone supplies business-level reliability.</p><details>\n<summary>Explain it yourself: Why does Redis Pub/Sub alone not guarantee offline chat delivery?</summary>\n<p>Subscribers receive live publications while connected; durable history or a durable messaging mechanism is needed for replay.</p>\n</details>"
+      }
+    ]
+  },
+  {
+    "title": "Practical investigation lab",
+    "lessons": [
+      {
+        "title": "Hands-on investigation and references",
+        "body": "\n<p>Use a local Express server and browser Network panel. Compare a normal request, a delayed asynchronous response, a CPU-blocking handler, an invalid JSON request and a stopped server. Record status, time to first byte and total duration. Inspect the database query plan, then compare a cache hit and miss. Explain which layer caused each observed difference. Never run load experiments against systems you do not own or have permission to test.</p>\n<h3>Further reference</h3>\n<p><a href=\"https://nodejs.org/en/learn\">Node.js learning documentation</a> · <a href=\"https://expressjs.com/\">Express documentation</a> · <a href=\"https://developer.mozilla.org/en-US/docs/Web/HTTP\">MDN HTTP</a> · <a href=\"https://www.mongodb.com/docs/\">MongoDB documentation</a> · <a href=\"https://redis.io/docs/\">Redis documentation</a></p>\n"
+      }
+    ]
+  }
+];
+const lessons = modules.flatMap((m,mi)=>m.lessons.map((l,li)=>({...l,mi,li,key:`${mi+1}/${li+1}`})));
+const $ = id => document.getElementById(id);
+let saved = {}, current = 0;
+try { saved = JSON.parse(localStorage.getItem('backend-spa-progress') || '{}'); document.body.classList.toggle('light',localStorage.getItem('backend-spa-theme')==='light'); } catch {}
+function store(){try{localStorage.setItem('backend-spa-progress',JSON.stringify(saved));}catch{}}
+function progress(){const n=lessons.filter(l=>saved[l.key]).length;$('progress').max=lessons.length;$('progress').value=n;$('progressText').textContent=`${n} / ${lessons.length} lessons understood`;}
+function nav(){const q=$('search').value.trim().toLowerCase();$('nav').replaceChildren();modules.forEach((m,mi)=>{const matches=lessons.filter(l=>l.mi===mi && (!q || (m.title+' '+l.title+' '+l.body.replace(/<[^>]*>/g,' ')).toLowerCase().includes(q)));if(!matches.length)return;const d=document.createElement('details');d.open=!!q||mi===lessons[current].mi;const sum=document.createElement('summary');sum.textContent=`${mi+1}. ${m.title}`;d.append(sum);matches.forEach(l=>{const a=document.createElement('a');a.href='#/'+l.key;a.textContent=(saved[l.key]?'✓ ':'')+`${l.mi+1}.${l.li+1} ${l.title}`;if(l.key===lessons[current].key){a.className='active';a.setAttribute('aria-current','page');}d.append(a);});$('nav').append(d);});}
+function show(){const key=location.hash.replace(/^#\//,'');const i=lessons.findIndex(l=>l.key===key);current=i<0?0:i;const l=lessons[current];$('context').textContent=`Module ${l.mi+1} · ${modules[l.mi].title} · Lesson ${l.li+1} of ${modules[l.mi].lessons.length}`;$('title').textContent=l.title;$('content').innerHTML=l.body;$('done').checked=!!saved[l.key];$('prev').disabled=current===0;$('next').disabled=current===lessons.length-1;document.title=l.title+' — Under the Hood';nav();progress();$('sidebar').classList.remove('open');window.scrollTo(0,0);}
+function go(i){if(lessons[i])location.hash='/'+lessons[i].key;}
+$('prev').onclick=()=>go(current-1);$('next').onclick=()=>go(current+1);$('search').oninput=nav;$('done').onchange=()=>{saved[lessons[current].key]=$('done').checked;store();progress();nav();};$('theme').onclick=()=>{document.body.classList.toggle('light');try{localStorage.setItem('backend-spa-theme',document.body.classList.contains('light')?'light':'dark');}catch{}};$('menu').onclick=()=>$('sidebar').classList.toggle('open');window.addEventListener('hashchange',show);show();
+</script>
+</body>
+</html>
